@@ -1,0 +1,355 @@
+-- M7 SHADERS: TITAN V13 (LOCKED + CLOUD WHITELIST FIXED)
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
+local RunService = game:GetService("RunService")
+local HttpService = game:GetService("HttpService")
+
+local Player = Players.LocalPlayer
+local PlayerGui = Player:WaitForChild("PlayerGui")
+
+-- // CONFIG & SAVING //
+local CONFIG_FILE = "M7_Titan_V13_Config.json"
+local WHITELIST_URL = "" -- PASTE YOUR RAW PASTEBIN/GITHUB LINK HERE FOR GLOBAL WHITELIST
+local ToggleKey = Enum.KeyCode.Insert 
+local IsBinding = false
+local Favorites = {} 
+local ADMIN_ID = 3591795724
+local WhitelistedIDs = {3591795724}
+
+-- // DEFAULT DATA (FOR LOCKING) //
+local DEFAULT_SETTINGS = {Time = 14, Bright = 1, Sat = 0, Con = 0, Bloom = 0.4, Color = Color3.new(1,1,1), Fog = 0.3, Exposure = 0, Diffuse = 1, Specular = 1, Haze = 0}
+local CurrentPresetData = DEFAULT_SETTINGS 
+
+-- // SAVE/LOAD LOGIC //
+local function SaveSettings()
+    local data = {
+        Favorites = Favorites,
+        WhitelistedIDs = WhitelistedIDs,
+        ToggleKey = ToggleKey.Name
+    }
+    local success, encoded = pcall(function() return HttpService:JSONEncode(data) end)
+    if success and writefile then
+        writefile(CONFIG_FILE, encoded)
+    end
+end
+
+local function LoadSettings()
+    -- 1. Load Local Whitelist
+    if readfile and isfile and isfile(CONFIG_FILE) then
+        local success, content = pcall(function() return readfile(CONFIG_FILE) end)
+        if success then
+            local decodeSuccess, decoded = pcall(function() return HttpService:JSONDecode(content) end)
+            if decodeSuccess then
+                if decoded.Favorites then Favorites = decoded.Favorites end
+                if decoded.ToggleKey then ToggleKey = Enum.KeyCode[decoded.ToggleKey] end
+                -- Ensure IDs are numbers when loading from JSON
+                if decoded.WhitelistedIDs then 
+                    for _, id in pairs(decoded.WhitelistedIDs) do
+                        local numId = tonumber(id)
+                        if numId and not table.find(WhitelistedIDs, numId) then
+                            table.insert(WhitelistedIDs, numId)
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    -- 2. Load Cloud Whitelist (If URL is provided)
+    if WHITELIST_URL ~= "" then
+        local success, cloudContent = pcall(function() return game:HttpGet(WHITELIST_URL) end)
+        if success then
+            for id in string.gmatch(cloudContent, "%d+") do
+                local numId = tonumber(id)
+                if numId and not table.find(WhitelistedIDs, numId) then
+                    table.insert(WhitelistedIDs, numId)
+                end
+            end
+        end
+    end
+end
+
+LoadSettings()
+
+-- // WHITELIST SYSTEM (RE-FIXED) //
+local function checkWhitelist()
+    -- Owner always bypasses
+    if Player.UserId == ADMIN_ID then return end
+    
+	if not table.find(WhitelistedIDs, Player.UserId) then
+		Player:Kick("Access Denied. Contact Lil B for whitelisting.")
+	end
+end
+
+checkWhitelist()
+
+-- // THEME //
+local THEME = {
+	Background = Color3.fromRGB(10, 10, 12),
+	Secondary = Color3.fromRGB(16, 16, 20),
+	Accent = Color3.fromRGB(194, 255, 26), 
+	Favorite = Color3.fromRGB(255, 215, 0),
+	TextPrimary = Color3.fromRGB(255, 255, 255),
+	TextSecondary = Color3.fromRGB(160, 160, 165),
+	Font = Enum.Font.BuilderSansMedium,
+	FontBold = Enum.Font.BuilderSansBold,
+}
+
+-- // CORE SHADER DATA //
+local SHADER_TABS = {
+	["BRIGHT / CLEAN"] = {
+		{Name = "Clarity 8K", Desc = "Max texture definition and cool clarity.", Set = {Time = 12, Bright = 2.5, Sat = 0, Con = 0.1, Bloom = 0.15, Color = Color3.fromRGB(235, 245, 255), Fog = 0.05, Exposure = 0.1, Diffuse = 1, Specular = 1, Haze = 0.2}},
+		{Name = "Ultra Realism V3", Desc = "Advanced depth and high specular response.", Set = {Time = 11, Bright = 3.0, Sat = 0.1, Con = 0.2, Bloom = 0.2, Color = Color3.fromRGB(255, 255, 255), Fog = 0.08, Exposure = 0.15, Diffuse = 1, Specular = 1.4, Haze = 0.3}},
+	},
+	["GOLDEN / CINEMATIC"] = {
+		{Name = "Hollywood Teal", Desc = "Professional movie grading: Teal/Orange.", Set = {Time = 16.5, Bright = 3, Sat = 0.2, Con = 0.5, Bloom = 0.6, Color = Color3.fromRGB(200, 220, 255), Fog = 0.1, Exposure = -0.1, Diffuse = 1, Specular = 2, Haze = 1}},
+		{Name = "Sunset Silhouette", Desc = "Maximum sun bloom for artistic shots.", Set = {Time = 18.1, Bright = 6, Sat = 0.4, Con = 0.8, Bloom = 10, Color = Color3.fromRGB(255,100,0), Fog = 0.1, Exposure = -0.5, Diffuse = 0.1, Specular = 2, Haze = 5}},
+	},
+	["NIGHT / CLEAN"] = {
+		{Name = "Abyssal Stealth", Desc = "95% darkness, crystal clear visibility.", Set = {Time = 0, Bright = 0.5, Sat = -0.1, Con = 0.6, Bloom = 0, Color = Color3.fromRGB(100, 100, 100), Fog = 0, Exposure = -0.4, Diffuse = 0.01, Specular = 4, Haze = 0}},
+		{Name = "Obsidian Dark", Desc = "Deepest blacks, high point-light focus.", Set = {Time = 0, Bright = 0.8, Sat = -0.2, Con = 0.5, Bloom = 0.05, Color = Color3.fromRGB(150, 150, 150), Fog = 0, Exposure = -0.3, Diffuse = 0.1, Specular = 5, Haze = 0}},
+	},
+	["ATMOSPHERIC / FOG"] = {
+		{Name = "Silent Hill V3", Desc = "Ultimate horror fog. Zero visibility.", Set = {Time = 14, Bright = 0.8, Sat = -0.5, Con = 0.2, Bloom = 0.1, Color = Color3.fromRGB(150, 150, 150), Fog = 0.99, Exposure = -0.2, Diffuse = 0.1, Specular = 0, Haze = 20}},
+	},
+	["SKY BOXES"] = {}, 
+	["MISC / SEASONAL"] = {
+		{Name = "Arctic Blizzard", Desc = "Pure white winter fog.", Set = {Time = 12, Bright = 4, Sat = -0.4, Con = 0.2, Bloom = 2, Color = Color3.fromRGB(230,245,255), Fog = 0.9, Exposure = 0.3, Diffuse = 1.5, Specular = 2, Haze = 10}},
+	}
+}
+
+if Player.UserId == ADMIN_ID then SHADER_TABS["WHITELIST"] = {} end
+
+local function populate()
+	local prefix = {"Elite", "Ultra", "Hyper", "Pro", "Master", "Pure", "Deep", "Vivid", "Soft", "Hard", "Stealth", "Crystal", "Clear"}
+	local suffix = {"Mode", "Grade", "Tone", "Shot", "Focus", "Bloom", "Shadow", "Vision", "Alpha", "Peak"}
+	for tab, list in pairs(SHADER_TABS) do
+		if tab ~= "SKY BOXES" and tab ~= "WHITELIST" then
+			for i = 1, 80 do
+				table.insert(list, {
+					Name = prefix[math.random(#prefix)] .. " " .. suffix[math.random(#suffix)] .. " #" .. (i+10),
+					Desc = "Tuned " .. tab:lower() .. " preset.",
+					Set = {Time = math.random(0,24), Bright = 1.5+math.random()*3, Sat = -0.3+math.random()*1, Con = 0.1+math.random()*0.6, Bloom = math.random()*3, Color = Color3.fromHSV(math.random(),0.1,1), Fog = math.random()*0.3, Exposure = -0.1+math.random()*0.4, Diffuse = 1, Specular = 1+math.random()*6, Haze = math.random()*4}
+				})
+			end
+		end
+	end
+end
+populate()
+
+-- // LOGIC //
+local function getEff(c) return Lighting:FindFirstChildOfClass(c) or Instance.new(c, Lighting) end
+local CC, BL, ATM = getEff("ColorCorrectionEffect"), getEff("BloomEffect"), Lighting:FindFirstChildOfClass("Atmosphere") or Instance.new("Atmosphere", Lighting)
+
+local function ApplySky(id)
+	local sky = Lighting:FindFirstChildOfClass("Sky") or Instance.new("Sky", Lighting)
+	if id == "DEFAULT" then sky:Destroy() return end
+	local formattedID = (tostring(id):find("rbxassetid://") and tostring(id) or "rbxassetid://" .. tostring(id))
+	sky.SkyboxUp = formattedID sky.SkyboxDn = formattedID sky.SkyboxLf = formattedID
+	sky.SkyboxRt = formattedID sky.SkyboxBk = formattedID sky.SkyboxFt = formattedID
+end
+
+local function ResetShader()
+	CurrentPresetData = DEFAULT_SETTINGS
+end
+
+local function Apply(data)
+	CurrentPresetData = data
+end
+
+-- // ENHANCED HARD-LOCK (RENDERSTEPPED PRIORITY) //
+RunService:BindToRenderStep("M7_Shader_Lockdown", Enum.RenderPriority.Last.Value, function() 
+    if CurrentPresetData then 
+        if not CC or CC.Parent ~= Lighting then CC = Lighting:FindFirstChildOfClass("ColorCorrectionEffect") or Instance.new("ColorCorrectionEffect", Lighting) end
+        if not BL or BL.Parent ~= Lighting then BL = Lighting:FindFirstChildOfClass("BloomEffect") or Instance.new("BloomEffect", Lighting) end
+        if not ATM or ATM.Parent ~= Lighting then ATM = Lighting:FindFirstChildOfClass("Atmosphere") or Instance.new("Atmosphere", Lighting) end
+        
+        CC.Enabled = true
+        BL.Enabled = true
+
+        Lighting.ClockTime = CurrentPresetData.Time 
+        Lighting.Brightness = CurrentPresetData.Bright 
+        Lighting.ExposureCompensation = CurrentPresetData.Exposure or 0
+        Lighting.EnvironmentDiffuseScale = CurrentPresetData.Diffuse or 1
+        Lighting.EnvironmentSpecularScale = CurrentPresetData.Specular or 1
+        
+        CC.Saturation = CurrentPresetData.Sat
+        CC.Contrast = CurrentPresetData.Con
+        CC.TintColor = CurrentPresetData.Color
+        BL.Intensity = CurrentPresetData.Bloom
+        ATM.Density = CurrentPresetData.Fog
+        ATM.Haze = CurrentPresetData.Haze or 0
+        
+        Lighting.OutdoorAmbient = Color3.fromRGB(128, 128, 128)
+        Lighting.FogEnd = 100000 
+    end 
+end)
+
+local function create(class, props)
+	local i = Instance.new(class)
+	for k,v in pairs(props) do i[k] = v end
+	return i
+end
+
+-- // UI BUILD //
+local ScreenGui = create("ScreenGui", {Name = "M7TitanV13", Parent = PlayerGui, ResetOnSpawn = false})
+local Main = create("Frame", {Size = UDim2.new(0, 600, 0, 750), Position = UDim2.new(0.5, -300, 0.5, -375), BackgroundColor3 = THEME.Background, Parent = ScreenGui})
+create("UICorner", {CornerRadius = UDim.new(0, 12), Parent = Main})
+create("UIStroke", {Color = Color3.fromRGB(40,40,45), Thickness = 1.5, Parent = Main})
+
+local Header = create("Frame", {Size = UDim2.new(1, 0, 0, 50), BackgroundColor3 = Color3.new(0,0,0), Parent = Main, Active = true})
+create("UICorner", {Parent = Header})
+create("TextLabel", {Text = "Henessy Menu Shaders - By Lil B", Position = UDim2.new(0, 20, 0, 0), Size = UDim2.new(0, 250, 1, 0), TextColor3 = THEME.TextPrimary, Font = THEME.FontBold, TextSize = 15, BackgroundTransparency = 1, TextXAlignment = "Left", Parent = Header})
+
+local CloseBtn = create("TextButton", {Text = "×", Position = UDim2.new(1, -45, 0, 0), Size = UDim2.new(0, 45, 1, 0), TextColor3 = THEME.TextSecondary, Font = Enum.Font.Arial, TextSize = 24, BackgroundTransparency = 1, Parent = Header})
+CloseBtn.MouseButton1Click:Connect(function() SaveSettings() ScreenGui:Destroy() end)
+
+local KeybindBtn = create("TextButton", {Text = ToggleKey.Name, Size = UDim2.new(0, 80, 0, 26), Position = UDim2.new(1, -130, 0.5, -13), BackgroundColor3 = THEME.Secondary, TextColor3 = THEME.Accent, Font = THEME.FontBold, TextSize = 12, Parent = Header})
+create("UICorner", {CornerRadius = UDim.new(0, 4), Parent = KeybindBtn})
+
+local SearchInput = create("TextBox", {PlaceholderText = "Search 400+ shaders...", Text = "", Size = UDim2.new(1, -40, 0, 35), Position = UDim2.new(0, 20, 0, 65), BackgroundColor3 = THEME.Secondary, TextColor3 = THEME.TextPrimary, Font = THEME.Font, TextSize = 14, Parent = Main})
+create("UICorner", {Parent = SearchInput})
+
+local SelFrame = create("Frame", {Size = UDim2.new(1, -40, 0, 80), Position = UDim2.new(0, 20, 0, 115), BackgroundTransparency = 1, Parent = Main})
+local SelTitle = create("TextLabel", {Text = "System Standby", Size = UDim2.new(1, 0, 0, 40), TextColor3 = THEME.TextPrimary, Font = THEME.FontBold, TextSize = 34, BackgroundTransparency = 1, TextXAlignment = "Left", Parent = SelFrame})
+local SelDesc = create("TextLabel", {Text = "V13: Post-processing and Skybox Recovery Active", Position = UDim2.new(0, 0, 0, 45), Size = UDim2.new(1, 0, 0, 20), TextColor3 = THEME.TextSecondary, Font = THEME.Font, TextSize = 14, BackgroundTransparency = 1, TextXAlignment = "Left", Parent = SelFrame})
+
+local TabScroll = create("ScrollingFrame", {Size = UDim2.new(1, -40, 0, 40), Position = UDim2.new(0, 20, 0, 210), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 0, CanvasSize = UDim2.new(1.8, 0, 0, 0), Parent = Main})
+create("UIListLayout", {FillDirection = "Horizontal", Padding = UDim.new(0, 8), Parent = TabScroll})
+
+local Scroll = create("ScrollingFrame", {Size = UDim2.new(1, -40, 1, -310), Position = UDim2.new(0, 20, 0, 260), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 4, Parent = Main})
+local ScrollLayout = create("UIListLayout", {Padding = UDim.new(0, 8), Parent = Scroll})
+
+local currentTab = "BRIGHT / CLEAN"
+
+local function renderShaders()
+	for _, child in pairs(Scroll:GetChildren()) do if child:IsA("Frame") or child:IsA("TextLabel") then child:Destroy() end end
+	
+	if currentTab == "WHITELIST" and Player.UserId == ADMIN_ID then
+		local AddRow = create("Frame", {Size = UDim2.new(1, 0, 0, 100), BackgroundColor3 = THEME.Secondary, Parent = Scroll})
+		create("UICorner", {Parent = AddRow})
+		create("TextLabel", {Text = "WHITELIST MANAGEMENT", Position = UDim2.new(0, 15, 0, 10), Size = UDim2.new(1, -30, 0, 20), TextColor3 = THEME.TextPrimary, Font = THEME.FontBold, TextSize = 14, BackgroundTransparency = 1, TextXAlignment = "Left", Parent = AddRow})
+		local IDInput = create("TextBox", {PlaceholderText = "Enter Player UserID...", Text = "", Size = UDim2.new(1, -120, 0, 35), Position = UDim2.new(0, 15, 0, 45), BackgroundColor3 = Color3.fromRGB(25, 25, 30), TextColor3 = THEME.TextPrimary, Font = THEME.Font, TextSize = 14, Parent = AddRow})
+		create("UICorner", {Parent = IDInput})
+		local AddBtn = create("TextButton", {Text = "WHITELIST", Size = UDim2.new(0, 90, 0, 35), Position = UDim2.new(1, -105, 0, 45), BackgroundColor3 = THEME.Accent, TextColor3 = Color3.new(0,0,0), Font = THEME.FontBold, TextSize = 11, Parent = AddRow})
+		create("UICorner", {Parent = AddBtn})
+		
+		AddBtn.MouseButton1Click:Connect(function()
+			local id = tonumber(IDInput.Text)
+			if id and not table.find(WhitelistedIDs, id) then
+				table.insert(WhitelistedIDs, id)
+				IDInput.Text = ""
+				SaveSettings()
+				renderShaders()
+			end
+		end)
+
+		for i, id in ipairs(WhitelistedIDs) do
+			local Row = create("Frame", {Size = UDim2.new(1, 0, 0, 50), BackgroundColor3 = THEME.Secondary, Parent = Scroll})
+			create("UICorner", {Parent = Row})
+			local NameLabel = create("TextLabel", {Text = "Fetching name...", Position = UDim2.new(0, 15, 0, 0), Size = UDim2.new(0.6, 0, 1, 0), TextColor3 = THEME.TextPrimary, Font = THEME.Font, TextSize = 14, BackgroundTransparency = 1, TextXAlignment = "Left", Parent = Row})
+			task.spawn(function()
+				local success, result = pcall(function() return Players:GetNameFromUserIdAsync(id) end)
+				NameLabel.Text = (success and result or "Unknown") .. " (" .. id .. ")"
+			end)
+			if id == ADMIN_ID then
+				create("TextLabel", {Text = "Lil B (Owner)", Size = UDim2.new(0, 80, 0, 30), Position = UDim2.new(1, -95, 0.5, -15), TextColor3 = THEME.Accent, Font = THEME.FontBold, TextSize = 12, BackgroundTransparency = 1, Parent = Row})
+			else
+				local RemBtn = create("TextButton", {Text = "REMOVE", Size = UDim2.new(0, 80, 0, 30), Position = UDim2.new(1, -95, 0.5, -15), BackgroundColor3 = Color3.fromRGB(40, 20, 20), TextColor3 = Color3.fromRGB(255, 100, 100), Font = THEME.FontBold, TextSize = 10, Parent = Row})
+				create("UICorner", {Parent = RemBtn})
+				RemBtn.MouseButton1Click:Connect(function() table.remove(WhitelistedIDs, i) SaveSettings() renderShaders() end)
+			end
+		end
+		Scroll.CanvasSize = UDim2.new(0,0,0, ScrollLayout.AbsoluteContentSize.Y)
+		return
+	elseif currentTab == "SKY BOXES" then
+		local IDRow = create("Frame", {Size = UDim2.new(1, 0, 0, 100), BackgroundColor3 = THEME.Secondary, Parent = Scroll})
+		create("UICorner", {Parent = IDRow})
+		local IDInput = create("TextBox", {PlaceholderText = "Paste ID...", Text = "", Size = UDim2.new(1, -120, 0, 35), Position = UDim2.new(0, 15, 0, 45), BackgroundColor3 = Color3.fromRGB(25, 25, 30), TextColor3 = THEME.TextPrimary, Font = THEME.Font, TextSize = 14, Parent = IDRow})
+		create("UICorner", {Parent = IDInput})
+		local ApplyBtn = create("TextButton", {Text = "APPLY ID", Size = UDim2.new(0, 90, 0, 35), Position = UDim2.new(1, -105, 0, 45), BackgroundColor3 = THEME.Accent, TextColor3 = Color3.new(0,0,0), Font = THEME.FontBold, TextSize = 11, Parent = IDRow})
+		create("UICorner", {Parent = ApplyBtn})
+		ApplyBtn.MouseButton1Click:Connect(function() ApplySky(IDInput.Text) SelTitle.Text = "Custom Sky" end)
+		
+		local ResetRow = create("Frame", {Size = UDim2.new(1, 0, 0, 60), BackgroundColor3 = THEME.Secondary, Parent = Scroll})
+		create("UICorner", {Parent = ResetRow})
+		
+		local ResShader = create("TextButton", {Text = "RESET SHADER", Size = UDim2.new(0.45, -10, 0, 35), Position = UDim2.new(0, 15, 0.5, -17), BackgroundColor3 = Color3.fromRGB(35, 35, 40), TextColor3 = THEME.TextPrimary, Font = THEME.FontBold, TextSize = 11, Parent = ResetRow})
+		create("UICorner", {Parent = ResShader})
+		ResShader.MouseButton1Click:Connect(function() ResetShader() SelTitle.Text = "System Standby" end)
+		
+		local ResSky = create("TextButton", {Text = "RESET SKY", Size = UDim2.new(0.45, -10, 0, 35), Position = UDim2.new(0.5, 5, 0.5, -17), BackgroundColor3 = Color3.fromRGB(35, 35, 40), TextColor3 = THEME.TextPrimary, Font = THEME.FontBold, TextSize = 11, Parent = ResSky or ResetRow})
+		create("UICorner", {Parent = ResSky})
+		ResSky.MouseButton1Click:Connect(function() ApplySky("DEFAULT") SelTitle.Text = "Default Sky" end)
+
+		Scroll.CanvasSize = UDim2.new(0,0,0, ScrollLayout.AbsoluteContentSize.Y)
+		return
+	end
+
+	local query = SearchInput.Text:lower()
+	local sorted = {}
+	for _, data in pairs(SHADER_TABS[currentTab]) do table.insert(sorted, data) end
+	table.sort(sorted, function(a,b)
+		local aF = Favorites[a.Name] and 1 or 0 local bF = Favorites[b.Name] and 1 or 0
+		if aF ~= bF then return aF > bF end return a.Name < b.Name
+	end)
+
+	for _, data in pairs(sorted) do
+		if query == "" or data.Name:lower():find(query) then
+			local Row = create("Frame", {Size = UDim2.new(1, 0, 0, 60), BackgroundColor3 = THEME.Secondary, Parent = Scroll})
+			create("UICorner", {Parent = Row})
+			create("TextLabel", {Text = data.Name, Position = UDim2.new(0, 15, 0, 12), Size = UDim2.new(0.6, 0, 0, 20), TextColor3 = THEME.TextPrimary, Font = THEME.FontBold, TextSize = 16, BackgroundTransparency = 1, TextXAlignment = "Left", Parent = Row})
+			local Btn = create("TextButton", {Text = "ENABLE", Size = UDim2.new(0, 80, 0, 30), Position = UDim2.new(1, -95, 0.5, -15), BackgroundColor3 = Color3.fromRGB(30, 30, 35), TextColor3 = THEME.Accent, Font = THEME.FontBold, TextSize = 11, Parent = Row})
+			create("UICorner", {Parent = Btn})
+			Btn.MouseButton1Click:Connect(function() Apply(data.Set) SelTitle.Text = data.Name end)
+			local Star = create("TextButton", {Text = (Favorites[data.Name] and "★" or "☆"), Position = UDim2.new(1, -135, 0.5, -15), Size = UDim2.new(0, 30, 0, 30), BackgroundTransparency = 1, TextColor3 = (Favorites[data.Name] and THEME.Favorite or THEME.TextSecondary), TextSize = 22, Parent = Row})
+			Star.MouseButton1Click:Connect(function() Favorites[data.Name] = not Favorites[data.Name] SaveSettings() renderShaders() end)
+		end
+	end
+	Scroll.CanvasSize = UDim2.new(0,0,0, ScrollLayout.AbsoluteContentSize.Y)
+end
+
+SearchInput:GetPropertyChangedSignal("Text"):Connect(renderShaders)
+local tabOrder = {"BRIGHT / CLEAN", "GOLDEN / CINEMATIC", "NIGHT / CLEAN", "ATMOSPHERIC / FOG", "SKY BOXES", "MISC / SEASONAL"}
+if Player.UserId == ADMIN_ID then table.insert(tabOrder, "WHITELIST") end
+for _, tabName in ipairs(tabOrder) do
+	local TabBtn = create("TextButton", {Text = tabName, Size = UDim2.new(0, 130, 1, 0), BackgroundColor3 = (tabName == currentTab and Color3.fromRGB(40,40,45) or THEME.Secondary), TextColor3 = (tabName == currentTab and THEME.Accent or THEME.TextSecondary), Font = THEME.FontBold, TextSize = 9, Parent = TabScroll})
+	create("UICorner", {CornerRadius = UDim.new(0, 6), Parent = TabBtn})
+	TabBtn.MouseButton1Click:Connect(function()
+		currentTab = tabName
+		for _, b in pairs(TabScroll:GetChildren()) do if b:IsA("TextButton") then b.BackgroundColor3 = THEME.Secondary b.TextColor3 = THEME.TextSecondary end end
+		TabBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 45) TabBtn.TextColor3 = THEME.Accent renderShaders()
+	end)
+end
+
+local function makeDraggable(frame)
+	local dragging, dragInput, dragStart, startPos
+	frame.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			dragging = true dragStart = input.Position startPos = frame.Position
+			input.Changed:Connect(function() if input.UserInputState == Enum.UserInputState.End then dragging = false end end)
+		end
+	end)
+	frame.InputChanged:Connect(function(input) if input.UserInputType == Enum.UserInputType.MouseMovement then dragInput = input end end)
+	UserInputService.InputChanged:Connect(function(input)
+		if input == dragInput and dragging then
+			local delta = input.Position - dragStart
+			TweenService:Create(frame, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+			}):Play()
+		end
+	end)
+end
+makeDraggable(Main)
+
+KeybindBtn.MouseButton1Click:Connect(function() if IsBinding then return end IsBinding = true KeybindBtn.Text = "..." end)
+UserInputService.InputBegan:Connect(function(input, processed)
+	if IsBinding and input.UserInputType == Enum.UserInputType.Keyboard then
+		ToggleKey = input.KeyCode KeybindBtn.Text = ToggleKey.Name IsBinding = false SaveSettings() return
+	end
+	if not processed and input.KeyCode == ToggleKey then Main.Visible = not Main.Visible end
+end)
+
+renderShaders()
