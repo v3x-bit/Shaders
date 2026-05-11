@@ -11,7 +11,7 @@ local PlayerGui = Player:WaitForChild("PlayerGui")
 
 -- // CONFIG & SAVING //
 local CONFIG_FILE = "M7_Titan_V13_Config.json"
-local WHITELIST_URL = "" -- PASTE YOUR RAW PASTEBIN/GITHUB LINK HERE FOR GLOBAL WHITELIST
+local WHITELIST_URL = "https://raw.githubusercontent.com/v3x-bit/whitelist/refs/heads/main/WhitelistIDs" -- PASTE YOUR RAW PASTEBIN/GITHUB LINK HERE FOR GLOBAL WHITELIST
 local ToggleKey = Enum.KeyCode.Insert 
 local IsBinding = false
 local Favorites = {} 
