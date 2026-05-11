@@ -16,7 +16,7 @@ local ToggleKey = Enum.KeyCode.Insert
 local IsBinding = false
 local Favorites = {} 
 local ADMIN_ID = 3591795724
-local WhitelistedIDs = {3591795724}
+local WhitelistedIDs = {3591795724}, {10913610348}
 
 -- // DEFAULT DATA (FOR LOCKING) //
 local DEFAULT_SETTINGS = {Time = 14, Bright = 1, Sat = 0, Con = 0, Bloom = 0.4, Color = Color3.new(1,1,1), Fog = 0.3, Exposure = 0, Diffuse = 1, Specular = 1, Haze = 0}
